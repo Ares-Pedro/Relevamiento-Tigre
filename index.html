@@ -159,6 +159,8 @@ tr.click:hover td{background:var(--panel)}
 .svs .dp.up{background:var(--good-bg);color:var(--good)}.svs .dp.down{background:var(--bad-bg);color:var(--bad)}
 .svs .nob{font-size:10.5px;font-weight:700;color:var(--bad);margin-left:6px;white-space:nowrap}
 @media (max-width:760px){.tabs{overflow-x:auto;max-width:100%;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tab{white-space:nowrap;padding:10px 12px 12px;font-size:15px}}
+.bv-ctl{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-end}.bv-ctl .f{display:grid;gap:6px}.bv-ctl .f>span:first-child{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.bv-in{display:inline-flex;align-items:center;gap:6px;font-weight:700}.bv-in input{width:70px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--panel);font:inherit;font-size:16px;color:var(--ink);text-align:right}
+.bv-be{margin:14px 0 0;padding:12px 14px;border-radius:10px;background:var(--panel);font-size:13.5px;color:var(--ink-2);line-height:1.5}
 .ttbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.ttbar .search{flex:1 1 220px;max-width:380px;margin:0}.ttbar .tt-n{margin-left:auto}
 .pm-adh{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .pm-a{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;border-top:4px solid var(--c1)}
@@ -502,6 +504,7 @@ select{border:1px solid var(--line-strong);border-radius:8px;background:var(--su
       <button class="tab" role="tab" id="tab-general" aria-selected="false" data-view="general">General</button>
       <button class="tab" role="tab" id="tab-yoy" aria-selected="false" data-view="yoy">2026 vs 2025</button>
       <button class="tab" role="tab" id="tab-pm" aria-selected="false" data-view="pm">Programa Mercado</button>
+      <button class="tab" role="tab" id="tab-bv" aria-selected="false" data-view="bv">Bulto variable</button>
     </nav>
   </div>
 </header>
@@ -577,9 +580,28 @@ select{border:1px solid var(--line-strong);border-radius:8px;background:var(--su
     </div>
     <div class="sec-title"><div><h2>SKUs Above Core</h2><p>Qué % de los PDV de cada grupo compró cada SKU y cuántos HL por PDV por mes. La diferencia es en puntos de penetración.</p></div></div>
     <div class="card"><div class="tbl" id="pm-sku"></div></div>
+    <div class="sec-title"><div><h2>Proyectado si se adhieren a PM Above Core</h2><p id="pj-hint"></p></div></div>
+    <div class="kpis" id="pj-kpis"></div>
+    <div class="card" style="margin-top:14px"><div class="tbl" id="pj-tab"></div></div>
     <div class="sec-title"><div><h2>Clientes</h2><p id="pm-cli-hint"></p></div>
       <div class="seg sm" role="group" aria-label="Filtro" id="pm-f"><button data-f="all" aria-pressed="true">Todos</button><button data-f="ac" aria-pressed="false">PM Above Core</button><button data-f="core" aria-pressed="false">Solo PM Core</button><button data-f="no" aria-pressed="false">Sin PM</button></div></div>
     <div class="card"><div class="tbl" id="pm-cli"></div></div>
+  </section>
+
+  <!-- BULTO VARIABLE -->
+  <section class="view" id="view-bv" hidden>
+    <div class="sec-title" style="margin-top:0"><div><h2>Proyectado bulto variable · AS Tigre</h2><p id="bv-hint"></p></div></div>
+    <div class="card bv-ctl">
+      <label class="f"><span>Bulto variable</span><span class="bv-in"><input id="bv-pct" inputmode="decimal" aria-label="Porcentaje de bulto variable">%</span></label>
+      <div class="f"><span>Escenario</span><div class="seg sm" role="group" aria-label="Escenario" id="bv-esc"><button data-e="cons" aria-pressed="false">Conservador</button><button data-e="med" aria-pressed="true">Medio</button><button data-e="opt" aria-pressed="false">Optimista</button></div></div>
+      <label class="f"><span>Crecimiento Core</span><span class="bv-in"><input id="bv-gc" inputmode="decimal" aria-label="Crecimiento esperado Core">%</span></label>
+      <label class="f"><span>Crecimiento Above Core</span><span class="bv-in"><input id="bv-ga" inputmode="decimal" aria-label="Crecimiento esperado Above Core">%</span></label>
+      <p class="hint" style="margin:0;flex-basis:100%">Los crecimientos son supuestos: cuánto más compraría cada cliente con la herramienta. Elegí un escenario o escribí tus propios números.</p>
+    </div>
+    <div class="kpis" id="bv-kpis" style="margin-top:14px"></div>
+    <div class="card" style="margin-top:14px"><h3>Por línea</h3><p class="hint">Bultos por mes. El sin cargo se calcula sobre la compra proyectada de cada línea.</p><div class="tbl" id="bv-seg"></div><p class="bv-be" id="bv-be"></p></div>
+    <div class="sec-title"><div><h2>Por cliente</h2><p>Bultos por mes. Tocá un cliente para abrirlo.</p></div></div>
+    <div class="card"><div class="tbl" id="bv-tab"></div></div>
   </section>
 
   <!-- MARCAS -->
@@ -1319,7 +1341,7 @@ document.querySelectorAll('#canal button').forEach(b=>b.addEventListener('click'
   if (!inCh(st.ci)) { st.ci = tigreIdx[0] ?? chIdx[0] ?? 0; dirty=false; }
   saveUi(); canalLabels(); renderList(); renderProgress(); renderClient(); loadForm(true); rerenderView(); }));
 
-function rerenderView(){ if (st.view==='pm') renderPm(); if (st.view==='yoy') renderYoy(); if (st.view==='marcas') renderMarcas(); if (st.view==='general') renderGeneral(); if (st.view==='resumen') renderResumen(); }
+function rerenderView(){ if (st.view==='bv') renderBv(); if (st.view==='pm') renderPm(); if (st.view==='yoy') renderYoy(); if (st.view==='marcas') renderMarcas(); if (st.view==='general') renderGeneral(); if (st.view==='resumen') renderResumen(); }
 
 // ---------- 2026 vs 2025 ----------
 const YY = D.yoy || null; if (!st.ySort || st.ySort==='var') st.ySort = 'hl';
@@ -1454,6 +1476,7 @@ function renderPm(){
   $('pm-sku').innerHTML = `<table><thead><tr><th>SKU Above Core</th><th>% PDV adheridos</th><th>% PDV no adheridos</th><th class="n">Dif.</th><th class="n">HL/PDV/mes adh.</th><th class="n">HL/PDV/mes no adh.</th></tr></thead><tbody>
     ${skus.map(s=>`<tr><td><b>${esc(title(s.k))}</b></td><td><span class="minibar" style="width:${s.pa*80}px;background:var(--c2)"></span><b>${pct(s.pa,0)}</b> <span class="status">${A.pen[s.k]||0}</span></td><td><span class="minibar" style="width:${s.pb*80}px;background:var(--cmp)"></span>${pct(s.pb,0)} <span class="status">${B.pen[s.k]||0}</span></td>
       <td class="n">${yPill(s.d,0,'pp')}</td><td class="n">${fmt(s.ha,3)}</td><td class="n">${fmt(s.hb,3)}</td></tr>`).join('')}</tbody></table>`;
+  renderPj(base);
   const fl = {all:base, ac:gAC, core:gCore, no:gSin}[st.pmF];
   const rows = fl.map(i=>({i, x:pmCli(i), f:pmOf(i)})).sort((p,q)=>q.x.ac-p.x.ac || q.x.cz-p.x.cz);
   const amax = Math.max(...rows.map(r=>r.x.ac), 1e-9), yn = v => v ? '<span class="yn si">Sí</span>' : '<span class="yn">—</span>';
@@ -1490,9 +1513,94 @@ function tblTools(id, defLab){
 }
 tblTools('y-cli','Orden elegido'); tblTools('pm-cli','Por Above Core'); tblTools('g-rank','Por volumen'); tblTools('r-pot','Por potencial'); tblTools('pr-tab','Por volumen potencial');
 
+// ---------- proyectado PM Above Core ----------
+function renderPj(base){
+  const allAS = C.map((c,i)=>i).filter(i=>(C[i][6]||0)===0 && pmOf(i));
+  const adh = allAS.filter(i=>pmOf(i)[1]).map(i=>({i, x:pmCli(i)})).filter(o=>o.x.cz>0).sort((a,b)=>a.x.cz-b.x.cz);
+  if (adh.length < 6){ $('pj-tab').innerHTML = '<p class="status">No hay suficientes clientes adheridos para proyectar.</p>'; $('pj-kpis').innerHTML=''; return; }
+  // 3 tamaños según el volumen de cerveza de los adheridos
+  const q1 = adh[Math.floor(adh.length/3)].x.cz, q2 = adh[Math.floor(adh.length*2/3)].x.cz;
+  const tierOf = cz => cz < q1 ? 0 : cz < q2 ? 1 : 2, TN = ['Chico','Mediano','Grande'];
+  const ref = [0,1,2].map(t=>{ const L = adh.filter(o=>tierOf(o.x.cz)===t); const cz = L.reduce((s,o)=>s+o.x.cz,0), ac = L.reduce((s,o)=>s+o.x.ac,0);
+    const pen = {}; L.forEach(o=>{ for (const k in o.x.pro) if (AC_SET.has(k) && o.x.pro[k]>0) pen[k]=(pen[k]||0)+1; });
+    return {n:L.length, mix: cz? ac/cz : 0, sku: L.reduce((s,o)=>s+o.x.sku,0)/(L.length||1), top: Object.keys(pen).sort((a,b)=>pen[b]-pen[a]).map(k=>[k, pen[k]/L.length])}; });
+  const rows = base.filter(i=>!pmOf(i)[1]).map(i=>{ const x = pmCli(i), t = tierOf(x.cz), r = ref[t];
+      const acM = x.ac/NM, czM = x.cz/NM, proj = Math.max(acM, czM*r.mix), up = proj-acM;
+      const miss = r.top.filter(([k,p])=>p>=0.5 && !(x.pro[k]>0)).slice(0,3).map(([k])=>k);
+      return {i, x, t, r, acM, czM, proj, up, miss}; }).filter(o=>o.czM>0).sort((a,b)=>b.up-a.up);
+  const tot = rows.reduce((s,o)=>s+o.up,0), nUp = rows.filter(o=>o.up>0.005).length, acNow = rows.reduce((s,o)=>s+o.acM,0);
+  $('pj-hint').innerHTML = `Para cada cliente no adherido: si llegara al mix Above Core que tienen hoy los adheridos de su mismo tamaño, manteniendo su volumen de cerveza. Tamaños por cerveza/mes: chico &lt; ${fmt(q1/NM,1)} HL, mediano ${fmt(q1/NM,1)}–${fmt(q2/NM,1)} HL, grande &gt; ${fmt(q2/NM,1)} HL.`;
+  $('pj-kpis').innerHTML = [
+    ['Above Core adicional', '+'+fmt(tot,1)+'<small>HL/mes</small>', `≈ ${fmt(tot*3,0)} HL por trimestre · hoy compran ${fmt(acNow,1)} HL/mes`],
+    ['Clientes con potencial', `${nUp}<small>/ ${rows.length}</small>`, `${rows.length-nUp} ya están en el mix de referencia o más`],
+    ...ref.map((r,t)=>[`Referencia ${TN[t].toLowerCase()}`, pct(r.mix,1), `Mix AC de ${r.n} adheridos · ${fmt(r.sku,1)} SKUs AC`]),
+  ].map(k=>`<div class="kpi"><div class="lab">${k[0]}</div><div class="val">${k[1]}</div><div class="ft">${k[2]}</div></div>`).join('');
+  const umax = Math.max(...rows.map(o=>o.up), 1e-9);
+  $('pj-tab').innerHTML = `<table><thead><tr><th>Cliente</th><th>Tamaño</th><th class="n">Cerveza HL/mes</th><th class="n">AC hoy HL/mes</th><th class="n">Mix hoy</th><th class="n">Mix referencia</th><th class="n">AC proyectado</th><th>Adicional HL/mes</th><th class="n">SKUs AC hoy → ref.</th><th>SKUs AC para sumar</th></tr></thead><tbody>
+    ${rows.map(o=>`<tr class="click" data-i="${o.i}"><td><b>${esc(C[o.i][1])}</b><div class="status">${C[o.i][0]} · ${esc(D.vend[C[o.i][4]]||'')}${pmOf(o.i)[0]?' · PM Core':''}</div></td><td>${TN[o.t]}</td>
+      <td class="n">${fmt(o.czM,2)}</td><td class="n">${fmt(o.acM,2)}</td><td class="n">${pct(o.x.mix,0)}</td><td class="n">${pct(o.r.mix,0)}</td><td class="n"><b>${fmt(o.proj,2)}</b></td>
+      <td>${o.up>0.005?`<span class="pot" style="width:${o.up/umax*70}px"></span><b>+${fmt(o.up,2)}</b>`:'<span class="status">Ya está en el mix</span>'}</td>
+      <td class="n">${fmt(o.x.sku,1)} → ${fmt(o.r.sku,1)}</td><td style="white-space:normal;min-width:200px;font-size:12px">${o.miss.length?esc(o.miss.map(title).join(' · ')):'<span class="status">—</span>'}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td><b>Total ${rows.length} no adheridos</b></td><td></td><td class="n"><b>${fmt(rows.reduce((s,o)=>s+o.czM,0),1)}</b></td><td class="n"><b>${fmt(acNow,1)}</b></td><td></td><td></td><td class="n"><b>${fmt(acNow+tot,1)}</b></td><td><b>+${fmt(tot,1)}</b> HL/mes</td><td></td><td></td></tr></tfoot></table>`;
+}
+$('pj-tab').addEventListener('click', e=>{ const tr=e.target.closest('tr.click'); if(!tr) return; const i=+tr.dataset.i;
+  if (st.canal!=='AS' && st.canal!=='ALL'){ st.canal='AS'; applyCanal(); canalLabels(); }
+  st.un=0; setView('cliente'); selectClient(i); window.scrollTo({top:0}); });
+tblTools('pj-tab','Por adicional');
+
+// ---------- bulto variable ----------
+const BVP = {cons:[5,8], med:[10,15], opt:[15,25]};
+st.bv = Object.assign({pct:7, esc:'med', gC:10, gA:15}, st.bv||{});
+const bvIdx = () => C.map((c,i)=>i).filter(i=>(C[i][6]||0)===0 && C[i][5]);
+function bvCli(i){ const o = {c:[0,0], a:[0,0]}; // [bultos, HL] en el período
+  for (const r of byClient[i]){ const p = P[r[1]]; if (p[1]!==0) continue; const t = p[4]==='Above Core' ? o.a : o.c; t[0]+=r[4]; t[1]+=r[3]; }
+  return {cB:o.c[0]/NM, cH:o.c[1]/NM, aB:o.a[0]/NM, aH:o.a[1]/NM}; }
+function renderBv(){
+  const S = st.bv, b = S.pct/100, gC = S.gC/100, gA = S.gA/100;
+  $('bv-pct').value = S.pct; $('bv-gc').value = S.gC; $('bv-ga').value = S.gA;
+  document.querySelectorAll('#bv-esc button').forEach(x=>x.setAttribute('aria-pressed', String(x.dataset.e===S.esc)));
+  const be = b/(1-b);
+  const rows = bvIdx().map(i=>{ const x = bvCli(i); const pc = x.cB*(1+gC), pa = x.aB*(1+gA), fc = pc*b, fa = pa*b;
+    return {i, x, pc, pa, fc, fa, ex:(pc-x.cB)+(pa-x.aB), net:(pc-x.cB)+(pa-x.aB)-fc-fa, hl0:x.cH+x.aH, hl1:x.cH*(1+gC)+x.aH*(1+gA)}; })
+    .filter(o=>o.x.cB+o.x.aB>0).sort((p,q)=>(q.x.cB+q.x.aB)-(p.x.cB+p.x.aB));
+  const T = k => rows.reduce((s,o)=>s+(typeof k==='function'?k(o):o[k]),0);
+  const cB=T(o=>o.x.cB), aB=T(o=>o.x.aB), pc=T('pc'), pa=T('pa'), fc=T('fc'), fa=T('fa'), ex=T('ex'), net=T('net'), hl0=T('hl0'), hl1=T('hl1');
+  const fc0 = cB*b, fa0 = aB*b;
+  const mixAC0 = (T(o=>o.x.aH))/(hl0||1), mixAC1 = T(o=>o.x.aH*(1+gA))/(hl1||1);
+  $('bv-hint').innerHTML = `${rows.length} autoservicios de Tigre · base = promedio por mes de ${D.period||'U3M'} · el sin cargo se entrega en la misma línea que compró (Core → Core, Above Core → Above Core).`;
+  $('bv-kpis').innerHTML = [
+    ['Compra proyectada', fmt(pc+pa,0)+'<small>bultos/mes</small>', `Hoy ${fmt(cB+aB,0)} · ${yPill((pc+pa)/(cB+aB)-1,1)} · ${fmt(hl1,1)} HL/mes (hoy ${fmt(hl0,1)})`],
+    ['Sin cargo Core', fmt(fc,0)+'<small>bultos/mes</small>', `${fmt(S.pct, S.pct%1?1:0)}% de ${fmt(pc,0)} bultos Core`],
+    ['Sin cargo Above Core', fmt(fa,0)+'<small>bultos/mes</small>', `${fmt(S.pct, S.pct%1?1:0)}% de ${fmt(pa,0)} bultos AC`],
+    ['Bultos extra facturados', '+'+fmt(ex,0)+'<small>bultos/mes</small>', `Core +${fmt(pc-cB,0)} · AC +${fmt(pa-aB,0)}`],
+    ['Extra − sin cargo', `<span class="${net>=0?'delta-up':'delta-down'}">${net>=0?'+':'−'}${fmt(Math.abs(net),0)}</span><small>bultos/mes</small>`, net>=0 ? 'Lo que crece cubre lo que se regala' : 'Se regala más de lo que crece'],
+    ['Mix Above Core', pct(mixAC1,1), `Hoy ${pct(mixAC0,1)} · ${yPill((mixAC1-mixAC0)*100,1,'pp')}`],
+  ].map(k=>`<div class="kpi"><div class="lab">${k[0]}</div><div class="val">${k[1]}</div><div class="ft">${k[2]}</div></div>`).join('');
+  const row = (t, base, g, pr, fr, col) => { const ex = pr-base, n = ex-fr, gOk = g >= be-1e-9;
+    return `<tr><td><b>${t}</b></td><td class="n">${fmt(base,0)}</td><td class="n">${yPill(g,0)}</td><td class="n"><b>${fmt(pr,0)}</b></td><td class="n">+${fmt(ex,0)}</td><td class="n">${fmt(fr,0)}</td>
+      <td class="n"><span class="${n>=0?'delta-up':'delta-down'}">${n>=0?'+':'−'}${fmt(Math.abs(n),0)}</span></td><td>${gOk?'<span class="pill muy_bien">Cubre</span>':'<span class="pill mal">No cubre</span>'}</td></tr>`; };
+  $('bv-seg').innerHTML = `<table><thead><tr><th>Línea</th><th class="n">Hoy bultos/mes</th><th class="n">Crecimiento</th><th class="n">Proyectado</th><th class="n">Extra facturado</th><th class="n">Sin cargo ${fmt(S.pct, S.pct%1?1:0)}%</th><th class="n">Extra − sin cargo</th><th>¿El crecimiento cubre lo regalado?</th></tr></thead><tbody>
+    ${row('Core + Value', cB, gC, pc, fc)}${row('Above Core', aB, gA, pa, fa)}</tbody>
+    <tfoot><tr><td><b>Total</b></td><td class="n"><b>${fmt(cB+aB,0)}</b></td><td class="n">${yPill((pc+pa)/(cB+aB)-1,0)}</td><td class="n"><b>${fmt(pc+pa,0)}</b></td><td class="n"><b>+${fmt(ex,0)}</b></td><td class="n"><b>${fmt(fc+fa,0)}</b></td><td class="n"><b class="${net>=0?'delta-up':'delta-down'}">${net>=0?'+':'−'}${fmt(Math.abs(net),0)}</b></td><td></td></tr></tfoot></table>`;
+  $('bv-be').innerHTML = `<b>Punto de equilibrio:</b> con ${fmt(S.pct, S.pct%1?1:0)}% sin cargo, cada línea tiene que crecer al menos <b>${fmt(be*100,1)}%</b> en bultos para que lo extra que se factura cubra lo que se regala. Sin crecimiento, la herramienta costaría ${fmt(fc0+fa0,0)} bultos por mes (${fmt(fc0,0)} Core y ${fmt(fa0,0)} Above Core) sin vender nada de más. No incluye margen ni precio: para saber cuánto gana o pierde la distribuidora en plata hace falta el costo por bulto.`;
+  const nmax = Math.max(...rows.map(o=>Math.abs(o.net)), 1e-9);
+  $('bv-tab').innerHTML = `<table><thead><tr><th>Cliente</th><th class="n">Core hoy</th><th class="n">AC hoy</th><th class="n">Core proy.</th><th class="n">AC proy.</th><th class="n">Sin cargo Core</th><th class="n">Sin cargo AC</th><th class="n">Total sin cargo</th><th class="n">Extra facturado</th><th>Extra − sin cargo</th></tr></thead><tbody>
+    ${rows.map(o=>`<tr class="click" data-i="${o.i}"><td><b>${esc(C[o.i][1])}</b><div class="status">${C[o.i][0]} · ${esc(D.vend[C[o.i][4]]||'')}</div></td>
+      <td class="n">${fmt(o.x.cB,1)}</td><td class="n">${fmt(o.x.aB,1)}</td><td class="n">${fmt(o.pc,1)}</td><td class="n">${fmt(o.pa,1)}</td><td class="n">${fmt(o.fc,1)}</td><td class="n">${fmt(o.fa,1)}</td><td class="n"><b>${fmt(o.fc+o.fa,1)}</b></td><td class="n">+${fmt(o.ex,1)}</td>
+      <td><span class="minibar" style="width:${Math.abs(o.net)/nmax*50}px;background:${o.net>=0?'var(--good)':'var(--bad)'}"></span><b class="${o.net>=0?'delta-up':'delta-down'}">${o.net>=0?'+':'−'}${fmt(Math.abs(o.net),1)}</b></td></tr>`).join('')}</tbody>
+    <tfoot><tr><td><b>Total ${rows.length} clientes</b></td><td class="n"><b>${fmt(cB,0)}</b></td><td class="n"><b>${fmt(aB,0)}</b></td><td class="n"><b>${fmt(pc,0)}</b></td><td class="n"><b>${fmt(pa,0)}</b></td><td class="n"><b>${fmt(fc,0)}</b></td><td class="n"><b>${fmt(fa,0)}</b></td><td class="n"><b>${fmt(fc+fa,0)}</b></td><td class="n"><b>+${fmt(ex,0)}</b></td><td><b class="${net>=0?'delta-up':'delta-down'}">${net>=0?'+':'−'}${fmt(Math.abs(net),0)}</b></td></tr></tfoot></table>`;
+}
+const bvSet = () => { st.bv.pct = Math.min(30, Math.max(0, parseFloat(String($('bv-pct').value).replace(',','.'))||0)); st.bv.gC = parseFloat(String($('bv-gc').value).replace(',','.'))||0; st.bv.gA = parseFloat(String($('bv-ga').value).replace(',','.'))||0; };
+['bv-pct','bv-gc','bv-ga'].forEach(id=>$(id).addEventListener('input', ()=>{ const v=$(id).value; if (v==='' || /[,.]$/.test(v)) return; bvSet(); if (id!=='bv-pct') st.bv.esc='man'; const pos=$(id).selectionStart; renderBv(); $(id).value=v; try{ $(id).setSelectionRange(pos,pos); }catch(e){} }));
+document.querySelectorAll('#bv-esc button').forEach(x=>x.addEventListener('click', ()=>{ st.bv.esc = x.dataset.e; [st.bv.gC, st.bv.gA] = BVP[x.dataset.e]; renderBv(); }));
+$('bv-tab').addEventListener('click', e=>{ const tr=e.target.closest('tr.click'); if(!tr) return; const i=+tr.dataset.i;
+  if (st.canal!=='AS' && st.canal!=='ALL'){ st.canal='AS'; applyCanal(); canalLabels(); }
+  st.un=0; setView('cliente'); selectClient(i); window.scrollTo({top:0}); });
+tblTools('bv-tab','Por compra');
+
 // ---------- tabs ----------
 function setView(v){ st.view=v; saveUi(); document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected', String(t.dataset.view===v)));
-  $('view-cliente').hidden = v!=='cliente'; $('view-general').hidden = v!=='general'; $('view-resumen').hidden = v!=='resumen'; $('view-marcas').hidden = v!=='marcas'; $('view-yoy').hidden = v!=='yoy'; $('view-pm').hidden = v!=='pm'; rerenderView(); }
+  $('view-cliente').hidden = v!=='cliente'; $('view-general').hidden = v!=='general'; $('view-resumen').hidden = v!=='resumen'; $('view-marcas').hidden = v!=='marcas'; $('view-yoy').hidden = v!=='yoy'; $('view-pm').hidden = v!=='pm'; $('view-bv').hidden = v!=='bv'; rerenderView(); }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>setView(t.dataset.view)));
 
 // ---------- presentación ----------
