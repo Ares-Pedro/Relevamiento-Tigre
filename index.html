@@ -598,7 +598,17 @@ select{border:1px solid var(--line-strong);border-radius:8px;background:var(--su
       <label class="f"><span>Crecimiento Above Core</span><span class="bv-in"><input id="bv-ga" inputmode="decimal" aria-label="Crecimiento esperado Above Core">%</span></label>
       <p class="hint" style="margin:0;flex-basis:100%">Los crecimientos son supuestos: cuánto más compraría cada cliente con la herramienta. Elegí un escenario o escribí tus propios números.</p>
     </div>
-    <div class="kpis" id="bv-kpis" style="margin-top:14px"></div>
+    <div class="sec-title"><div><h2>Simulador por cliente</h2><p id="sim-hint">Elegí un cliente y el % de bulto variable: te muestra cuánto le tendrías que dar sin cargo sobre lo que compró en el último mes cerrado.</p></div></div>
+    <div class="card bv-ctl">
+      <label class="f" style="flex:1 1 320px"><span>Cliente</span><select id="sim-cli" aria-label="Cliente a simular" style="width:100%;padding:9px 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;font-size:15px"></select></label>
+      <label class="f"><span>Bulto variable</span><span class="bv-in"><input id="sim-pct" inputmode="decimal" aria-label="Porcentaje de bulto variable para este cliente">%</span></label>
+      <button type="button" class="btn" id="sim-open" style="background:var(--panel);color:var(--ink);border:1px solid var(--line-strong)">Ver ficha del cliente</button>
+    </div>
+    <h3 id="sim-tit" style="margin:16px 0 10px"></h3>
+    <div class="kpis" id="sim-kpis"></div>
+    <div class="card" style="margin-top:14px"><div class="tbl" id="sim-tab"></div></div>
+    <div class="sec-title"><div><h2>Proyectado de los 21 clientes</h2><p>Con el % y los crecimientos de arriba.</p></div></div>
+    <div class="kpis" id="bv-kpis"></div>
     <div class="card" style="margin-top:14px"><h3>Por línea</h3><p class="hint">Bultos por mes. El sin cargo se calcula sobre la compra proyectada de cada línea.</p><div class="tbl" id="bv-seg"></div><p class="bv-be" id="bv-be"></p></div>
     <div class="sec-title"><div><h2>Por cliente</h2><p>Bultos por mes. Tocá un cliente para abrirlo.</p></div></div>
     <div class="card"><div class="tbl" id="bv-tab"></div></div>
@@ -1341,7 +1351,7 @@ document.querySelectorAll('#canal button').forEach(b=>b.addEventListener('click'
   if (!inCh(st.ci)) { st.ci = tigreIdx[0] ?? chIdx[0] ?? 0; dirty=false; }
   saveUi(); canalLabels(); renderList(); renderProgress(); renderClient(); loadForm(true); rerenderView(); }));
 
-function rerenderView(){ if (st.view==='bv') renderBv(); if (st.view==='pm') renderPm(); if (st.view==='yoy') renderYoy(); if (st.view==='marcas') renderMarcas(); if (st.view==='general') renderGeneral(); if (st.view==='resumen') renderResumen(); }
+function rerenderView(){ if (st.view==='bv'){ renderBv(); renderSim(); } if (st.view==='pm') renderPm(); if (st.view==='yoy') renderYoy(); if (st.view==='marcas') renderMarcas(); if (st.view==='general') renderGeneral(); if (st.view==='resumen') renderResumen(); }
 
 // ---------- 2026 vs 2025 ----------
 const YY = D.yoy || null; if (!st.ySort || st.ySort==='var') st.ySort = 'hl';
@@ -1597,6 +1607,42 @@ $('bv-tab').addEventListener('click', e=>{ const tr=e.target.closest('tr.click')
   if (st.canal!=='AS' && st.canal!=='ALL'){ st.canal='AS'; applyCanal(); canalLabels(); }
   st.un=0; setView('cliente'); selectClient(i); window.scrollTo({top:0}); });
 tblTools('bv-tab','Por compra');
+
+// ---------- simulador por cliente (último mes) ----------
+st.sim = Object.assign({code:null, pct:7}, st.sim||{});
+function fillSim(){ const sel = $('sim-cli'); if (sel.options.length) return;
+  const AS = C.map((c,i)=>i).filter(i=>(C[i][6]||0)===0 && byClient[i].some(r=>r[2]===LAST && P[r[1]][1]===0 && r[4]>0));
+  const by = L => L.sort((a,b)=>C[a][1].localeCompare(C[b][1],'es')).map(i=>`<option value="${C[i][0]}">${esc(C[i][1])} · ${C[i][0]}</option>`).join('');
+  sel.innerHTML = `<optgroup label="Tigre">${by(AS.filter(i=>C[i][5]))}</optgroup><optgroup label="Resto de la cartera AS">${by(AS.filter(i=>!C[i][5]))}</optgroup>`;
+  if (st.sim.code==null || !AS.some(i=>C[i][0]===st.sim.code)){ const t = AS.filter(i=>C[i][5]).sort((a,b)=>clientTot[b][0].tot-clientTot[a][0].tot)[0]; st.sim.code = C[t ?? AS[0]][0]; }
+}
+function renderSim(){ fillSim();
+  const i = C.findIndex(c=>c[0]===st.sim.code); if (i<0) return; const b = st.sim.pct/100, pl = fmt(st.sim.pct, st.sim.pct%1?1:0)+'%';
+  $('sim-cli').value = String(st.sim.code); if (document.activeElement !== $('sim-pct')) $('sim-pct').value = String(st.sim.pct).replace('.',',');
+  const L = {}; for (const r of byClient[i]){ const p = P[r[1]]; if (r[2]!==LAST || p[1]!==0 || !(r[4]>0)) continue; const o = L[p[0]] || (L[p[0]] = {k:p[0], seg:p[4], cal:p[3], bu:0, hl:0}); o.bu += r[4]; o.hl += r[3]; }
+  const it = Object.values(L).sort((x,y)=> (x.seg===y.seg ? y.bu-x.bu : (x.seg==='Above Core'?1:-1)));
+  const fb = v => fmt(v, Math.abs(v-Math.round(v))>1e-6 ? (v<10?2:1) : 0);
+  const S = seg => it.filter(o=>o.seg===seg).reduce((s,o)=>s+o.bu,0);
+  const cB = S('Core + Value'), aB = S('Above Core'), fc = cB*b, fa = aB*b;
+  $('sim-tit').textContent = `${C[i][1]} · ${MESF[LAST]}`;
+  $('sim-kpis').innerHTML = [
+    ['Compró Core', fb(cB)+'<small>bultos</small>', `${MESF[LAST]} · Quilmes, Brahma, Bud, 1890`],
+    ['Compró Above Core', fb(aB)+'<small>bultos</small>', `${MESF[LAST]} · Stella, Corona, Michelob, Andes, Patagonia`],
+    ['Sin cargo Core', fmt(fc,1)+'<small>bultos</small>', `${pl} de ${fb(cB)} · a entregar: <b>${Math.floor(fc+1e-9)}</b> bultos Core`],
+    ['Sin cargo Above Core', fmt(fa,1)+'<small>bultos</small>', `${pl} de ${fb(aB)} · a entregar: <b>${Math.floor(fa+1e-9)}</b> bultos AC`],
+    ['Total sin cargo', fmt(fc+fa,1)+'<small>bultos</small>', `Redondeado para abajo: <b>${Math.floor(fc+1e-9)+Math.floor(fa+1e-9)}</b> bultos`],
+  ].map(k=>`<div class="kpi"><div class="lab">${k[0]}</div><div class="val">${k[1]}</div><div class="ft">${k[2]}</div></div>`).join('');
+  const mx = Math.max(...it.map(o=>o.bu), 1e-9);
+  $('sim-tab').innerHTML = it.length ? `<table><thead><tr><th>SKU que compró en ${lc(MESF[LAST])}</th><th>Línea</th><th>Bultos comprados</th><th class="n">Sin cargo ${pl}</th></tr></thead><tbody>
+    ${it.map(o=>`<tr><td><b>${esc(title(o.k))}</b></td><td><span class="pill ${o.seg==='Above Core'?'regular':'bien'}">${o.seg==='Above Core'?'Above Core':'Core'}</span></td>
+      <td><span class="minibar" style="width:${o.bu/mx*80}px;background:${o.seg==='Above Core'?'var(--c2)':'var(--c1)'}"></span>${fb(o.bu)}</td><td class="n">${fmt(o.bu*b,1)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td><b>Total</b></td><td></td><td><b>${fb(cB+aB)}</b></td><td class="n"><b>${fmt(fc+fa,1)}</b></td></tr></tfoot></table>
+    <p class="hint" style="margin:10px 0 0">El sin cargo se entrega en la misma línea: lo de Core en productos Core y lo de Above Core en productos Above Core. El detalle por SKU es orientativo, para ver de dónde sale cada bulto.</p>`
+    : `<p class="status">Sin compras de cerveza en ${lc(MESF[LAST])}.</p>`;
+}
+$('sim-cli').addEventListener('change', e=>{ st.sim.code = +e.target.value; renderSim(); });
+$('sim-pct').addEventListener('input', e=>{ const v = e.target.value; if (v==='' || /[,.]$/.test(v)) return; st.sim.pct = Math.min(50, Math.max(0, parseFloat(v.replace(',','.'))||0)); renderSim(); });
+$('sim-open').addEventListener('click', ()=>{ const i = C.findIndex(c=>c[0]===st.sim.code); if (i<0) return; if (st.canal!=='AS' && st.canal!=='ALL'){ st.canal='AS'; applyCanal(); canalLabels(); } st.un=0; setView('cliente'); selectClient(i); window.scrollTo({top:0}); });
 
 // ---------- tabs ----------
 function setView(v){ st.view=v; saveUi(); document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected', String(t.dataset.view===v)));
