@@ -497,7 +497,7 @@ select{border:1px solid var(--line-strong);border-radius:8px;background:var(--su
       <h1>Relevamiento Tigre · <span id="canal-name">Autoservicios</span></h1>
       <p><span id="canal-sup">Supervisión Ares Pedro</span> · Ventas <span id="period"></span> (U3M, meses cerrados) · Volumen en HL</p>
     </div>
-    <div class="canal-sel"><span>Canal</span><div class="seg" role="group" aria-label="Canal" id="canal"><button data-c="AS" aria-pressed="true">AS</button><button data-c="KT" aria-pressed="false">KT</button><button data-c="REF" aria-pressed="false">REF</button><button data-c="ALL" aria-pressed="false">Total</button></div><button type="button" class="pres-btn" id="pres-open" title="Ver un resumen en modo presentación">▶ Presentación</button></div>
+    <div class="canal-sel"><span>Canal</span><div class="seg" role="group" aria-label="Canal" id="canal"><button data-c="AS" aria-pressed="true">AS</button><button data-c="KT" aria-pressed="false">KT</button><button data-c="REF" aria-pressed="false">REF</button><button data-c="ALL" aria-pressed="false">Total</button></div><button type="button" class="pres-btn" id="pres-open" title="Plan Tigre 2.0 en modo presentación">▶ Presentación</button></div>
     <div class="who"><span id="who"></span><button type="button" id="upbtn" hidden>⬆ Actualizar bases</button><button type="button" id="logout">Cerrar sesión</button></div>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" id="tab-resumen" aria-selected="true" data-view="resumen">Resumen Tigre</button>
@@ -1764,6 +1764,110 @@ function psExtra(k){
   return {S, k};
 }
 
+// ---------- PLAN TIGRE 2.0 (presentación) ----------
+function planSlide(title, sub, body, n){
+  return `<section class="ps-slide"><div class="ps-head"><div><div class="ps-t">${title}</div><div class="ps-sub">${sub}</div></div><div style="display:flex;align-items:center;gap:18px"><div class="ps-tag">Plan Tigre 2.0<b>${String(n).padStart(2,'0')}</b></div>${PS_LOGOS}</div></div>
+    <div class="ps-body">${body}</div><div class="ps-foot"><span>Zona Tigre · Supervisión Ares Pedro · Ventas ${esc(D.period||'')} vs mismo período 2025</span><span>Plan Tigre 2.0</span></div></section>`;
+}
+function buildPlan(){
+  const BV = 0.05, BE = BV/(1-BV), GC = 0.10, GA = 0.15, ESC = [['Conservador',0.05,0.08],['Medio',0.10,0.15],['Optimista',0.15,0.25]];
+  const yv = (a,b) => a>0 ? b/a-1 : null;
+  const chI = k => C.map((c,i)=>i).filter(i=>C[i][5] && (C[i][6]||0)===k);
+  const CH = [['AS','Autoservicios',0],['KT','Kioscos y Tradicional',1],['REF','REF',2]].map(([k,n,c])=>({k, n, idx:chI(c)})).filter(x=>x.idx.length);
+  const has = !!D.yoy; CH.forEach(x=>{ x.g = has ? yAgg(x.idx) : null; });
+  const TT = has ? yAgg([].concat(...CH.map(x=>x.idx))) : null;
+  // bultos y HL de cerveza por canal (promedio por mes del período)
+  CH.forEach(x=>{ const o = {cB:0,aB:0,cH:0,aH:0}; x.idx.forEach(i=>byClient[i].forEach(r=>{ const p=P[r[1]]; if (p[1]!==0) return; if (p[4]==='Above Core'){ o.aB+=r[4]; o.aH+=r[3]; } else { o.cB+=r[4]; o.cH+=r[3]; } }));
+    for (const k in o) o[k]/=NM; x.b = o;
+    const p1 = o.cB*(1+GC), p2 = o.aB*(1+GA); x.bu0 = o.cB+o.aB; x.bu1 = p1+p2; x.fr = x.bu1*BV; x.ex = x.bu1-x.bu0; x.net = x.ex-x.fr;
+    x.hl0 = o.cH+o.aH; x.hl1 = o.cH*(1+GC)+o.aH*(1+GA); x.mix0 = x.hl0? o.aH/x.hl0:0; x.mix1 = x.hl1? o.aH*(1+GA)/x.hl1:0; });
+  const S2 = f => CH.reduce((s,x)=>s+f(x),0);
+  const tot = {bu0:S2(x=>x.bu0), bu1:S2(x=>x.bu1), fr:S2(x=>x.fr), ex:S2(x=>x.ex), net:S2(x=>x.net), hl0:S2(x=>x.hl0), hl1:S2(x=>x.hl1), aH0:S2(x=>x.b.aH), aH1:S2(x=>x.b.aH*(1+GA)), cB:S2(x=>x.b.cB), aB:S2(x=>x.b.aB), cH:S2(x=>x.b.cH)};
+  // EDF desde el relevamiento (AS Tigre) y potenciales REF
+  const num = v => (v===''||v==null||isNaN(parseInt(v,10))) ? null : parseInt(v,10);
+  const E = {n:0, cmq:0, ccu:0, ung:0, ccx:0, nC:0, pC:0, nU:0, pU:0};
+  C.map((c,i)=>i).filter(i=>C[i][5] && (C[i][6]||0)===0).forEach(i=>{ const no = notes[String(C[i][0])]; if (!no) return; const a=num(no.edfCmq), b=num(no.edfCcu), u=num(no.edfUng), x=num(no.edfCcx); if (a==null && b==null && u==null && x==null) return;
+    E.n++; E.cmq+=a||0; E.ccu+=b||0; E.ung+=u||0; E.ccx+=x||0; if ((a||0)<=(b||0) && (a!=null||b!=null)){ E.nC += (b||0)-(a||0)+1; E.pC++; } if ((x||0)>(u||0)){ E.nU += (x||0)-(u||0); E.pU++; } });
+  if (!E.n) Object.assign(E, {n:20, cmq:60, ccu:39, ung:36, ccx:66, nC:8, pC:6, nU:31, pU:14}); // respaldo: relevamiento del 10/12/2026
+  const potEdf = (D.pot||[]).reduce((s,p)=>s+(+p[5]||0),0), nPot = (D.pot||[]).length;
+  const S = []; let n = 1; const today = new Date().toLocaleDateString('es-AR',{day:'2-digit',month:'long',year:'numeric'});
+  const card = (title, sub, body, st='') => `<div class="ps-card" style="${st}"><div class="ps-ct">${title}</div>${sub?`<div class="ps-cs">${sub}</div>`:''}${body}</div>`;
+  const vp = v => psVarPill(v);
+
+  // 0 · carátula
+  S.push(`<section class="ps-slide ps-cover">${PS_LOGOS.replace('ps-logos','ps-logos ps-logos-cv')}<div class="cv"><div class="k1">Zona Tigre · Supervisión Ares Pedro</div><h2>Plan Tigre 2.0</h2><div class="k2">Cómo venimos · Qué necesitamos · Proyectado · ${today}</div></div>
+    <div class="ps-kpis" style="grid-template-columns:repeat(4,1fr)">
+      ${has ? psKpi('Volumen Tigre', fmt(TT.b.tot,0)+'<small>HL</small>', `${fmtSg(yv(TT.a.tot,TT.b.tot))} vs 2025 (Sep–Nov)`) : ''}
+      ${has ? psKpi('Above Core', fmt(TT.b.ac,0)+'<small>HL</small>', `${fmtSg(yv(TT.a.ac,TT.b.ac))} vs 2025 · mix ${pct(TT.b.mix,1)}`) : ''}
+      ${psKpi('Pedido', '5%<small>bulto variable</small>', `+ ${E.nC+potEdf} EDF cerveza y ${E.nU} EDF UNG`)}
+      ${psKpi('Proyectado', '+'+fmt(tot.hl1-tot.hl0,0)+'<small>HL/mes</small>', `cerveza Tigre ${fmt(tot.hl0,0)} → ${fmt(tot.hl1,0)} HL/mes`)}
+    </div></section>`);
+
+  // 1 · cómo venimos
+  if (has){
+    const rowY = (lab, x, g, t) => `<tr${t?' class="tot"':''}><td><b>${lab}</b></td><td class="c">${x}</td><td class="c"><b>${fmt(g.a.tot,0)} → ${fmt(g.b.tot,0)}</b></td><td class="c">${t?psPill(fmtSg(yv(g.a.tot,g.b.tot)),'neu'):vp(yv(g.a.tot,g.b.tot))}</td><td class="c"><b>${fmt(g.a.ac,0)} → ${fmt(g.b.ac,0)}</b></td><td class="c">${t?psPill(fmtSg(yv(g.a.ac,g.b.ac)),'neu'):vp(yv(g.a.ac,g.b.ac))}</td></tr>`;
+    const grp = CH.map(x=>[x.k, x.g]).concat([['Total', TT]]); const H0 = 250, top = 0.7;
+    const col = m => m>=0.4 ? PC.green : m>=0.25 ? PC.gold : PC.red;
+    const bars = `<div style="position:relative;height:${H0+50}px;margin-top:auto">
+      <div style="position:absolute;left:0;right:0;bottom:${50+0.4/top*H0}px;border-top:2px dashed ${PC.red}"><span style="position:absolute;left:0;top:-20px;font-size:12px;font-weight:700;color:${PC.red}">Objetivo 40%</span></div>
+      <div style="position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;align-items:flex-end">${grp.map(([k,g])=>{ const d=(g.b.mix-g.a.mix)*100; return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+        <div style="display:flex;gap:4px;align-items:flex-end;height:${H0}px">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:3px"><span style="font-size:12px;color:#7A8497">${pct(g.a.mix,0)}</span><i style="display:block;width:30px;height:${g.a.mix/top*H0}px;background:${PC.grey}"></i></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:3px"><span style="font-size:15px;font-weight:700">${pct(g.b.mix,0)}</span><i style="display:block;width:30px;height:${g.b.mix/top*H0}px;background:${col(g.b.mix)}"></i></div></div>
+        <b style="font-size:14px">${k}</b><span style="font-size:12px;font-weight:700;color:${d>=0?PC.green:PC.red}">${d>=0?'+':'−'}${fmt(Math.abs(d),1)} pp</span></div>`; }).join('')}</div></div>`;
+    S.push(planSlide('Cómo venimos en Tigre vs 2025', `Resumen por canal · Sep–Nov 2026 vs Sep–Nov 2025 · ${TT.n} clientes de la zona Tigre`, `
+      <div class="ps-kpis" style="grid-template-columns:repeat(4,1fr)">
+        ${psKpi('Volumen Tigre', fmt(TT.b.tot,0)+'<small>HL</small>', `${vp(yv(TT.a.tot,TT.b.tot))} vs ${fmt(TT.a.tot,0)} HL`)}
+        ${psKpi('Cerveza', fmt(TT.b.cz,0)+'<small>HL</small>', `${vp(yv(TT.a.cz,TT.b.cz))} vs ${fmt(TT.a.cz,0)} HL`, PC.navy)}
+        ${psKpi('Above Core', fmt(TT.b.ac,0)+'<small>HL</small>', `${vp(yv(TT.a.ac,TT.b.ac))} vs ${fmt(TT.a.ac,0)} HL`, PC.gold)}
+        ${psKpi('Mix Above Core', pct(TT.b.mix,1), `${psPP((TT.b.mix-TT.a.mix)*100)} vs ${pct(TT.a.mix,1)} · obj. 40%`, PC.teal)}
+      </div>
+      <div class="ps-row" style="grid-template-columns:1.85fr 1fr">
+        ${card('Por canal', 'HL de septiembre a noviembre · 2025 → 2026', `<table class="ps-tab" style="font-size:16px;margin-top:6px"><thead><tr><th>Canal</th><th class="c">Ctes.</th><th class="c">Volumen HL</th><th class="c">Var.</th><th class="c">Above Core HL</th><th class="c">Var. AC</th></tr></thead><tbody>
+          ${CH.map(x=>rowY(x.n, x.idx.length, x.g)).join('')}${rowY('TOTAL TIGRE', TT.n, TT, true)}</tbody></table>`)}
+        ${card('Mix Above Core', '% de la cerveza que es Above Core · 2025 vs 2026', `<div class="ps-leg"><span><i style="background:${PC.grey}"></i>2025</span><span><i style="background:${PC.green}"></i>2026 (verde ≥ 40% · ámbar 25–40% · rojo &lt; 25%)</span></div>${bars}`)}
+      </div>`, n++));
+  }
+
+  // 2 · qué necesitamos
+  const ped = (c, g, t, big, bl, sm, d) => `<div class="ps-card" style="background:#F4F6FA;border-color:#F4F6FA"><div style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:44px;border-radius:50%;background:${c};color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px">${g}</span><div class="ps-ct">${t}</div></div>
+    <div class="ps-big" style="color:#141C2E">${big}<small>${bl}</small></div><div class="ps-cs" style="margin-top:-2px">${sm}</div><div style="font-size:14.5px;color:#4A5468;line-height:1.4">${d}</div></div>`;
+  const stack = (lab, a, b, la, lb, c) => { const t = (a+b)||1; return `<div style="display:grid;grid-template-columns:90px 1fr;gap:12px;align-items:center;margin-top:6px"><b style="font-size:15px">${lab}</b>
+    <div class="ps-stack" style="height:38px"><span style="width:${a/t*100}%;background:${c};font-size:14px">${la} ${a}</span><span style="width:${b/t*100}%;background:${PC.red};font-size:14px">${lb} ${b}</span></div></div>`; };
+  const comp = [['CCU: 10% de retorno por boleta + 5 sin cargo','en lata Schneider o Isenbeck'],['CCU ofrece 5 + 3 sin cargo','a clientes que hoy no toman nuestros programas'],['Escalas de la competencia','10+3 · 50+20 · 100+50']];
+  S.push(planSlide('Qué necesitamos para lograrlo', 'Herramientas para sostener el crecimiento y llegar al 40% de Above Core', `
+    <div class="ps-row" style="grid-template-columns:repeat(3,1fr);flex:none">
+      ${ped(PC.gold, '%', 'Bulto variable 5%', fmt(tot.bu0*BV,0), ' bultos s/c por mes', `sobre ${fmt(tot.bu0,0)} bultos/mes de cerveza`, 'Sin cargo sobre la facturación de cerveza, en la misma línea: Core → Core, Above Core → Above Core.')}
+      ${ped(PC.blue, 'C', 'EDF de cerveza', String(E.nC+potEdf), ' EDF CMQ', `AS ${E.nC} · REF ${potEdf}`, `AS: ${E.nC} equipos en ${E.pC} PDV donde CCU iguala o supera a CMQ. REF: ${potEdf} equipos pedidos por los ${nPot} potenciales que trabajan con CCU.`)}
+      ${ped(PC.teal, 'U', 'EDF de UNG', String(E.nU), ' EDF UNG', `AS ${E.nU} · KT y REF a relevar`, `AS: ${E.nU} equipos en ${E.pU} PDV para igualar a CCX. Hoy tenemos ${E.ung} EDF UNG contra ${E.ccx} de CCX en ${E.n} PDV relevados.`)}
+    </div>
+    <div class="ps-row" style="grid-template-columns:1fr 1fr">
+      ${card('Por qué lo necesitamos', 'Acciones de la competencia relevadas en PDV de AS Tigre', `<ul class="ps-list" style="gap:8px">${comp.map(([b,t])=>`<li style="font-size:15px;padding:9px 14px;grid-template-columns:30px 1fr"><span class="ic" style="background:${PC.red};width:30px;height:30px;font-size:14px">!</span><div><b>${b}</b> · ${t}</div></li>`).join('')}</ul>`)}
+      ${card('Equipos de frío hoy · AS Tigre', `${E.n} PDV relevados · CMQ vs competencia`, E.n ? `${stack('Cerveza', E.cmq, E.ccu, 'CMQ', 'CCU', PC.blue)}${stack('UNG', E.ung, E.ccx, 'UNG', 'CCX', PC.teal)}<div style="font-size:14px;color:#4A5468;margin-top:auto">${E.cmq>=E.ccu?'En cerveza estamos arriba en equipos':'En cerveza CCU tiene más equipos'}; en UNG ${E.ccx>E.ung?'CCX tiene '+fmt(E.ccx/Math.max(1,E.ung),1).replace(',0','')+' veces nuestros equipos':'estamos arriba'}.</div>` : '<div class="ps-empty">Sin relevamiento cargado</div>')}
+    </div>`, n++));
+
+  // 3 · proyectado
+  const tr = (x, t) => `<tr${t?' class="tot"':''}><td><b>${x.n}</b></td><td class="n">${fmt(x.hl0,0)}</td><td>${t?'':psMb(x.hl1, Math.max(...CH.map(y=>y.hl1)), PC.blue)}<b>${fmt(x.hl1,0)}</b> <span style="font-size:12px;font-weight:700;color:${t?'#fff':PC.green}">+${fmt((x.hl1/x.hl0-1)*100,0)}%</span></td><td class="n">${fmt(x.fr,0)}</td><td class="n">+${fmt(x.ex,0)}</td><td class="c">${psPill((x.net>=0?'+':'−')+fmt(Math.abs(x.net),0), t?'neu':x.net>=0?'good':'bad')}</td></tr>`;
+  const all = {n:'TOTAL TIGRE', hl0:tot.hl0, hl1:tot.hl1, fr:tot.fr, ex:tot.ex, net:tot.net};
+  S.push(planSlide('Proyectado con 5% de bulto variable', 'Cerveza por canal · escenario medio: Core +10% · Above Core +15% · base Sep–Nov 2026', `
+    <div class="ps-kpis" style="grid-template-columns:repeat(4,1fr)">
+      ${psKpi('Cerveza proyectada', fmt(tot.hl1,0)+'<small>HL/mes</small>', `${psPill('+'+fmt(tot.hl1-tot.hl0,0)+' HL','good')} hoy ${fmt(tot.hl0,0)} HL/mes`)}
+      ${psKpi('Por trimestre', '+'+fmt((tot.hl1-tot.hl0)*3,0)+'<small>HL</small>', 'de cerveza adicional', PC.navy)}
+      ${psKpi('Bultos sin cargo', fmt(tot.fr,0)+'<small>por mes</small>', `${psPill((tot.net>=0?'+':'−')+fmt(Math.abs(tot.net),0)+' netos', tot.net>=0?'good':'bad')} vs +${fmt(tot.ex,0)} facturados`, PC.gold)}
+      ${psKpi('Mix Above Core', pct(tot.aH1/tot.hl1,1), `${psPP((tot.aH1/tot.hl1-tot.aH0/tot.hl0)*100)} hoy ${pct(tot.aH0/tot.hl0,1)}`, PC.teal)}
+    </div>
+    <div class="ps-row" style="grid-template-columns:1.85fr 1fr">
+      ${card('Por canal · por mes', 'Cerveza · HL y bultos', `<table class="ps-tab" style="font-size:16px;margin-top:6px"><thead><tr><th>Canal</th><th class="n">HL hoy</th><th>Proyectado HL</th><th class="n">Sin cargo</th><th class="n">Extra fact.</th><th class="c">Neto</th></tr></thead><tbody>
+        ${CH.map(x=>tr(x)).join('')}${tr(all, true)}</tbody></table><div class="ps-cs" style="margin-top:auto">Sin cargo, extra facturado y neto en bultos por mes. Neto = bultos extra facturados − bultos sin cargo. No incluye UNG ni precio.</div>`)}
+      ${card('Escenarios Tigre', 'Total cerveza por mes con 5%', `${ESC.map(([nm,gc,ga],j)=>{ const p1=tot.cB*(1+gc), p2=tot.aB*(1+ga), fr=(p1+p2)*BV, net=(p1+p2-tot.bu0)-fr, hl=tot.cH*gc+tot.aH0*ga;
+          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-radius:12px;background:${j===1?'#E8EEF8':'#F4F6FA'};border:${j===1?'2px solid '+PC.blue:'2px solid transparent'}"><div><b style="font-size:16px">${nm}</b><div style="font-size:12.5px;color:#7A8497">Core +${gc*100}% · AC +${ga*100}%</div></div>
+            <div style="text-align:right"><div style="font-family:var(--display);font-weight:700;font-size:24px">+${fmt(hl,0)} HL</div><div style="font-size:12.5px;font-weight:700;color:${net>=0?PC.green:PC.red}">${net>=0?'+':'−'}${fmt(Math.abs(net),0)} bultos netos</div></div></div>`; }).join('')}
+        <div style="font-size:13.5px;font-weight:700;color:${PC.red};margin-top:auto">Equilibrio: crecer +${fmt(BE*100,1)}% en bultos cubre lo que se regala.</div>`)}
+    </div>`, n++));
+  return S;
+}
+const fmtSg = v => v==null ? '—' : (v>=0?'+':'−')+fmt(Math.abs(v*100),0)+'%';
+
 // ---------- tabs ----------
 function setView(v){ st.view=v; saveUi(); document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected', String(t.dataset.view===v)));
   $('view-cliente').hidden = v!=='cliente'; $('view-general').hidden = v!=='general'; $('view-resumen').hidden = v!=='resumen'; $('view-marcas').hidden = v!=='marcas'; $('view-yoy').hidden = v!=='yoy'; $('view-pm').hidden = v!=='pm'; $('view-bv').hidden = v!=='bv'; rerenderView(); }
@@ -1946,7 +2050,7 @@ function ppTxtPS(d){ return `<span class="${d>=0?'ps-up':'ps-down'}">${d>=0?'+':
 function psFit(){ const s = $('ps-stage'); if (!s) return; const sc = Math.min(s.clientWidth/1280, s.clientHeight/720) * 0.96; $('ps-deck').style.transform = `translate(-50%,-50%) scale(${sc})`; }
 function psGo(i){ PS.i = Math.max(0, Math.min(PS.n-1, i)); document.querySelectorAll('#ps-deck .ps-slide').forEach((el,j)=>el.classList.toggle('on', j===PS.i));
   $('ps-count').innerHTML = `<span class="ps-lt">Diapositiva </span><b>${PS.i+1}</b> de ${PS.n}`; $('ps-prev').disabled = PS.i===0; $('ps-next').disabled = PS.i===PS.n-1; }
-function openPres(){ const S = buildPres(); PS.n = S.length; $('ps-deck').innerHTML = S.join(''); $('pres').hidden = false; document.body.style.overflow='hidden'; psFit(); psGo(0); $('ps-next').focus(); }
+function openPres(){ const S = buildPlan(); PS.n = S.length; $('ps-deck').innerHTML = S.join(''); $('pres').hidden = false; document.body.style.overflow='hidden'; psFit(); psGo(0); $('ps-next').focus(); }
 function closePres(){ if (document.fullscreenElement) document.exitFullscreen().catch(()=>{}); $('pres').hidden = true; document.body.style.overflow=''; $('pres-open').focus(); }
 $('pres-open').addEventListener('click', openPres);
 $('ps-close').addEventListener('click', closePres);
