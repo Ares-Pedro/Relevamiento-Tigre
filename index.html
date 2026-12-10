@@ -262,6 +262,7 @@ select{border:1px solid var(--line-strong);border-radius:8px;background:var(--su
 .mx th{white-space:normal;min-width:74px;vertical-align:bottom;line-height:1.2}
 .mx td:first-child,.mx th:first-child{text-align:left;position:sticky;left:0;background:var(--surface);z-index:1;min-width:170px}
 .mx td.cell{font-weight:600;font-size:12px;border:2px solid var(--surface);border-radius:4px}
+.mx tr.mx-g th{padding:4px 3px 0;border:0;min-width:0}.mx-grp span{display:block;border:2px solid var(--gc);border-bottom:0;border-radius:8px 8px 0 0;padding:4px 6px 6px;font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--gc);text-align:center;white-space:nowrap}.mx .mx-sep{border-left:2px solid var(--line-strong)}
 .mx td.none{color:var(--muted);font-weight:400}
 .mx tfoot td{font-weight:700;font-size:12px;border-top:1px solid var(--line-strong);border-bottom:0}
 .bname{font-family:var(--display);font-weight:700;font-size:14px;letter-spacing:.02em;text-transform:uppercase}
@@ -1226,18 +1227,34 @@ function renderResumen(){
   renderMatrix();
 }
 function renderMatrix(){
-  const un = st.rUn;
-  const Z = cartera[un]; const brands = Object.keys(Z.mar).sort((x,y)=>Z.mar[y]-Z.mar[x]);
-  const rows = tigreIdx.slice().sort((a,b)=>clientTot[b][un].tot-clientTot[a][un].tot);
-  let vmax = 0; rows.forEach(i=>brands.forEach(b=>{ vmax=Math.max(vmax, clientTot[i][un].mar[b]||0); }));
-  const cov = brands.map(b=>rows.filter(i=>clientTot[i][un].mar[b]>0).length);
-  $('r-mx').innerHTML = `<table class="mx"><thead><tr><th>Cliente</th>${brands.map(b=>`<th><span class="segdot" style="background:${segColor(Z.ms[b])}"></span><span class="bname">${esc(b)}</span></th>`).join('')}<th>Marcas</th></tr></thead><tbody>
-    ${rows.map(i=>{ const a = clientTot[i][un]; const n = brands.filter(b=>a.mar[b]>0).length;
-      return `<tr class="click" data-i="${i}"><td><b>${esc(C[i][1])}</b></td>${brands.map(b=>{ const v=a.mar[b]||0; if (v<=0) return '<td class="cell none">·</td>';
-        const s = Math.round(18 + 72*Math.sqrt(v/vmax)); const [bc] = topKey(a.mc[b]);
-        return `<td class="cell" style="background:color-mix(in srgb, var(--c1) ${s}%, var(--surface));color:${s>50?'#fff':'var(--ink)'}" data-tip="<b>${esc(C[i][1])}</b><br>${esc(b)}: ${fmtHL(v)} HL<br>Mejor calibre: ${esc(bc)}">${fmtHL(v)}</td>`; }).join('')}
+  const un = st.rUn, L = LAST;
+  const bk = p => (un===0 && /\b0[.,]0/.test(p[0])) ? p[2]+' 0.0' : p[2];
+  const lab = b => b.replace('Stella Artois 0.0','Stella 0.0');
+  const M = new Map(); const tot = {};
+  for (const i of chIdx){ const o = {}; for (const r of byClient[i]){ if (r[2]!==L) continue; const p = P[r[1]]; if (p[1]!==un) continue; const k = bk(p); o[k]=(o[k]||0)+r[3]; tot[k]=(tot[k]||0)+r[3]; } M.set(i,o); }
+  const segOf = {}; for (const p of P){ if (p[1]===un) segOf[bk(p)] = p[4]; }
+  const zero = b => / 0\.0$/.test(b);
+  const groups = un===0
+    ? [['CZA CORE', b=>!zero(b) && segOf[b]==='Core + Value' && b!=='Otras', 'var(--c1)'], ['ABOVE CORE', b=>!zero(b) && segOf[b]==='Above Core', 'var(--c2)'], ['BALANCED CHOICES', b=>zero(b), '#2A9D8F'], ['OTRAS', b=>b==='Otras', 'var(--muted)']]
+    : SEGS[un].map((s,j)=>[s.toUpperCase(), b=>segOf[b]===s, SEGCOL[un][j]]);
+  const all = Object.keys(tot).filter(b=>tot[b]>0);
+  const G = groups.map(([n,f,c])=>({n, c, b: all.filter(f).sort((x,y)=>tot[y]-tot[x])})).filter(g=>g.b.length);
+  const brands = [].concat(...G.map(g=>g.b));
+  const sumOf = i => Object.values(M.get(i)||{}).reduce((x,y)=>x+y,0);
+  const rows = tigreIdx.slice().sort((a,b)=>sumOf(b)-sumOf(a));
+  let vmax = 0; rows.forEach(i=>brands.forEach(b=>{ vmax=Math.max(vmax, (M.get(i)||{})[b]||0); }));
+  const cov = brands.map(b=>rows.filter(i=>((M.get(i)||{})[b]||0)>0).length);
+  const first = new Set(G.map(g=>g.b[0]));
+  $('r-mx-desc').innerHTML = `<b>HL de ${lc(MESF[L])}</b> (último mes cerrado) de cada marca por cliente, agrupadas por segmento. Las celdas con · son marcas que el cliente no compró en ${lc(MESF[L])}.${un===0?' Balanced Choices = cervezas 0.0 (sin alcohol).':''}`;
+  $('r-mx').innerHTML = `<table class="mx"><thead>
+    <tr class="mx-g"><th></th>${G.map(g=>`<th colspan="${g.b.length}" class="mx-grp"><span style="--gc:${g.c}">${esc(g.n)}</span></th>`).join('')}<th></th></tr>
+    <tr><th>Cliente · HL ${esc(MES[L])}</th>${brands.map(b=>`<th class="${first.has(b)?'mx-sep':''}"><span class="bname">${esc(lab(b))}</span></th>`).join('')}<th>Marcas</th></tr></thead><tbody>
+    ${rows.map(i=>{ const a = M.get(i)||{}; const n = brands.filter(b=>a[b]>0).length;
+      return `<tr class="click" data-i="${i}"><td><b>${esc(C[i][1])}</b></td>${brands.map(b=>{ const v=a[b]||0; const sep = first.has(b)?' mx-sep':''; if (v<=0) return `<td class="cell none${sep}">·</td>`;
+        const s = Math.round(18 + 72*Math.sqrt(v/vmax));
+        return `<td class="cell${sep}" style="background:color-mix(in srgb, var(--c1) ${s}%, var(--surface));color:${s>50?'#fff':'var(--ink)'}" data-tip="<b>${esc(C[i][1])}</b><br>${esc(lab(b))}: ${fmtHL(v)} HL en ${esc(lc(MESF[L]))}">${fmtHL(v)}</td>`; }).join('')}
         <td><b>${n}</b><span class="status">/${brands.length}</span></td></tr>`; }).join('')}</tbody>
-    <tfoot><tr><td>Clientes que la compran</td>${cov.map(c=>`<td>${c}/${rows.length}</td>`).join('')}<td></td></tr></tfoot></table>`;
+    <tfoot><tr><td>Clientes que la compraron</td>${cov.map((c,j)=>`<td class="${first.has(brands[j])?'mx-sep':''}">${c}/${rows.length}</td>`).join('')}<td></td></tr></tfoot></table>`;
 }
 document.querySelectorAll('#r-un button').forEach(b=>b.addEventListener('click',()=>{ st.rUn=+b.dataset.un; saveUi(); renderResumen(); }));
 ['r-pot','r-mx'].forEach(id=>$(id).addEventListener('click', e=>{ const tr=e.target.closest('tr.click'); if(!tr) return; st.un = st.rUn; setView('cliente'); selectClient(+tr.dataset.i); window.scrollTo({top:0}); }));
@@ -1585,16 +1602,16 @@ function renderBv(){
     ['Sin cargo Core', fmt(fc,0)+'<small>bultos/mes</small>', `${fmt(S.pct, S.pct%1?1:0)}% de ${fmt(pc,0)} bultos Core`],
     ['Sin cargo Above Core', fmt(fa,0)+'<small>bultos/mes</small>', `${fmt(S.pct, S.pct%1?1:0)}% de ${fmt(pa,0)} bultos AC`],
     ['Bultos extra facturados', '+'+fmt(ex,0)+'<small>bultos/mes</small>', `Core +${fmt(pc-cB,0)} · AC +${fmt(pa-aB,0)}`],
-    ['Extra − sin cargo', `<span class="${net>=0?'delta-up':'delta-down'}">${net>=0?'+':'−'}${fmt(Math.abs(net),0)}</span><small>bultos/mes</small>`, net>=0 ? 'Lo que crece cubre lo que se regala' : 'Se regala más de lo que crece'],
+    ['Extra − sin cargo', `<span class="${net>=0?'delta-up':'delta-down'}">${net>=0?'+':'−'}${fmt(Math.abs(net),0)}</span><small>bultos/mes</small>`, net>=0 ? 'El crecimiento cubre la bonificación' : 'La bonificación supera al crecimiento'],
     ['Mix Above Core', pct(mixAC1,1), `Hoy ${pct(mixAC0,1)} · ${yPill((mixAC1-mixAC0)*100,1,'pp')}`],
   ].map(k=>`<div class="kpi"><div class="lab">${k[0]}</div><div class="val">${k[1]}</div><div class="ft">${k[2]}</div></div>`).join('');
   const row = (t, base, g, pr, fr, col) => { const ex = pr-base, n = ex-fr, gOk = g >= be-1e-9;
     return `<tr><td><b>${t}</b></td><td class="n">${fmt(base,0)}</td><td class="n">${yPill(g,0)}</td><td class="n"><b>${fmt(pr,0)}</b></td><td class="n">+${fmt(ex,0)}</td><td class="n">${fmt(fr,0)}</td>
       <td class="n"><span class="${n>=0?'delta-up':'delta-down'}">${n>=0?'+':'−'}${fmt(Math.abs(n),0)}</span></td><td>${gOk?'<span class="pill muy_bien">Cubre</span>':'<span class="pill mal">No cubre</span>'}</td></tr>`; };
-  $('bv-seg').innerHTML = `<table><thead><tr><th>Línea</th><th class="n">Hoy bultos/mes</th><th class="n">Crecimiento</th><th class="n">Proyectado</th><th class="n">Extra facturado</th><th class="n">Sin cargo ${fmt(S.pct, S.pct%1?1:0)}%</th><th class="n">Extra − sin cargo</th><th>¿El crecimiento cubre lo regalado?</th></tr></thead><tbody>
+  $('bv-seg').innerHTML = `<table><thead><tr><th>Línea</th><th class="n">Hoy bultos/mes</th><th class="n">Crecimiento</th><th class="n">Proyectado</th><th class="n">Extra facturado</th><th class="n">Sin cargo ${fmt(S.pct, S.pct%1?1:0)}%</th><th class="n">Extra − sin cargo</th><th>¿El crecimiento cubre la bonificación?</th></tr></thead><tbody>
     ${row('Core + Value', cB, gC, pc, fc)}${row('Above Core', aB, gA, pa, fa)}</tbody>
     <tfoot><tr><td><b>Total</b></td><td class="n"><b>${fmt(cB+aB,0)}</b></td><td class="n">${yPill((pc+pa)/(cB+aB)-1,0)}</td><td class="n"><b>${fmt(pc+pa,0)}</b></td><td class="n"><b>+${fmt(ex,0)}</b></td><td class="n"><b>${fmt(fc+fa,0)}</b></td><td class="n"><b class="${net>=0?'delta-up':'delta-down'}">${net>=0?'+':'−'}${fmt(Math.abs(net),0)}</b></td><td></td></tr></tfoot></table>`;
-  $('bv-be').innerHTML = `<b>Punto de equilibrio:</b> con ${fmt(S.pct, S.pct%1?1:0)}% sin cargo, cada línea tiene que crecer al menos <b>${fmt(be*100,1)}%</b> en bultos para que lo extra que se factura cubra lo que se regala. Sin crecimiento, la herramienta costaría ${fmt(fc0+fa0,0)} bultos por mes (${fmt(fc0,0)} Core y ${fmt(fa0,0)} Above Core) sin vender nada de más. No incluye margen ni precio: para saber cuánto gana o pierde la distribuidora en plata hace falta el costo por bulto.`;
+  $('bv-be').innerHTML = `<b>Punto de equilibrio:</b> con ${fmt(S.pct, S.pct%1?1:0)}% sin cargo, cada línea tiene que crecer al menos <b>${fmt(be*100,1)}%</b> en bultos para que lo extra que se factura cubra los bultos bonificados. Sin crecimiento, la herramienta costaría ${fmt(fc0+fa0,0)} bultos por mes (${fmt(fc0,0)} Core y ${fmt(fa0,0)} Above Core) sin vender nada de más. No incluye margen ni precio: para saber cuánto gana o pierde la distribuidora en plata hace falta el costo por bulto.`;
   const nmax = Math.max(...rows.map(o=>Math.abs(o.net)), 1e-9);
   $('bv-tab').innerHTML = `<table><thead><tr><th>Cliente</th><th class="n">Core hoy</th><th class="n">AC hoy</th><th class="n">Core proy.</th><th class="n">AC proy.</th><th class="n">Sin cargo Core</th><th class="n">Sin cargo AC</th><th class="n">Total sin cargo</th><th class="n">Extra facturado</th><th>Extra − sin cargo</th></tr></thead><tbody>
     ${rows.map(o=>`<tr class="click" data-i="${o.i}"><td><b>${esc(C[o.i][1])}</b><div class="status">${C[o.i][0]} · ${esc(D.vend[C[o.i][4]]||'')}</div></td>
@@ -1730,7 +1747,7 @@ function psExtra(k){
         <table class="ps-tab cmp"><thead><tr><th>Escenario</th><th class="c">Crec. Core / AC</th><th class="n">Compra</th><th class="n">HL/mes</th><th class="n">Sin cargo</th><th class="n">Extra<br>facturado</th><th class="c">Extra −<br>sin cargo</th></tr></thead><tbody>
           <tr><td><b>Hoy</b></td><td class="c">—</td><td class="n">${fmt(cB+aB,0)}</td><td class="n">${fmt(cH+aH,0)}</td><td class="n">—</td><td class="n">—</td><td class="c">—</td></tr>
           ${ESC.map(e=>`<tr><td><b>${e.n}</b></td><td class="c">+${e.gc}% / +${e.ga}%</td><td class="n"><b>${fmt(e.pc+e.pa,0)}</b></td><td class="n">${fmt(e.hl,0)}</td><td class="n">${fmt(e.fr,0)}</td><td class="n">+${fmt(e.ex,0)}</td><td class="c">${psPill(`${e.net>=0?'+':'−'}${fmt(Math.abs(e.net),0)}`, e.net>=0?'good':'bad')}</td></tr>`).join('')}</tbody></table>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:auto">${psKpi('Punto de equilibrio', '+'+fmt(beBV*100,1)+'%', 'Crecimiento mínimo en bultos para cubrir lo que se regala', PC.red)}${psKpi('Escenario medio', '+'+fmt(ESC[1].hl-(cH+aH),1)+'<small>HL/mes</small>', `${fmt(ESC[1].fr,0)} bultos sin cargo por mes · ${psPill(`${ESC[1].net>=0?'+':'−'}${fmt(Math.abs(ESC[1].net),0)} bultos netos`, ESC[1].net>=0?'good':'bad')}`, PC.green)}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:auto">${psKpi('Punto de equilibrio', '+'+fmt(beBV*100,1)+'%', 'Crecimiento mínimo en bultos para cubrir la bonificación', PC.red)}${psKpi('Escenario medio', '+'+fmt(ESC[1].hl-(cH+aH),1)+'<small>HL/mes</small>', `${fmt(ESC[1].fr,0)} bultos sin cargo por mes · ${psPill(`${ESC[1].net>=0?'+':'−'}${fmt(Math.abs(ESC[1].net),0)} bultos netos`, ESC[1].net>=0?'good':'bad')}`, PC.green)}</div>
       </div>
     </div>`, k++, 'Proyecciones: escenarios supuestos, no incluyen margen ni precio'));
   // D · A reforzar / A cuidar
@@ -1753,8 +1770,8 @@ function psExtra(k){
   if (A && B){ good.push(`<b>PM Above Core funciona:</b> los adheridos compran ${fmt(B.acPdv? A.acPdv/B.acPdv:0,1)} veces más AC por PDV (${fmt(A.acPdv,1)} vs ${fmt(B.acPdv,1)} HL/mes) y ${fmt(A.sku,1)} SKUs AC vs ${fmt(B.sku,1)}.`);
     const core = G3[1][1]; if (core.mix < B.mix) bad.push(`<b>Solo PM Core con mix AC de ${pct(core.mix,0)}:</b> ${core.n} PDV que negocian cerveza pero casi no compran Above Core.`);
     if (PJ && PJ.tot>0) good.push(`<b>Oportunidad PM AC:</b> +${fmt(PJ.tot,0)} HL/mes de Above Core en la cartera AS (+${fmt(PJT.tot,1)} en Tigre) si se adhieren los ${PJ.nUp} clientes con potencial.`); }
-  if (ESC[0].net<0) bad.push(`<b>Bulto variable ${fmt(BV*100,0)}%:</b> los clientes tienen que crecer más de ${fmt(beBV*100,1)}% para cubrir lo regalado; en el escenario conservador se pierden ${fmt(-ESC[0].net,0)} bultos/mes. Conviene atarlo a superar la compra base.`);
-  else { good.push(`<b>Bulto variable ${fmt(BV*100,0)}%:</b> aun en el escenario conservador lo que crece cubre lo regalado.`); bad.push(`<b>Bulto variable ${fmt(BV*100,0)}%:</b> si los clientes no crecen cuesta ${fmt((cB+aB)*BV,0)} bultos/mes sin vender de más; el mínimo para cubrirlo es +${fmt(beBV*100,1)}%. Conviene atarlo a superar la compra base.`); }
+  if (ESC[0].net<0) bad.push(`<b>Bulto variable ${fmt(BV*100,0)}%:</b> los clientes tienen que crecer más de ${fmt(beBV*100,1)}% para cubrir la bonificación; en el escenario conservador se pierden ${fmt(-ESC[0].net,0)} bultos/mes. Conviene atarlo a superar la compra base.`);
+  else { good.push(`<b>Bulto variable ${fmt(BV*100,0)}%:</b> aun en el escenario conservador lo que crece cubre la bonificación.`); bad.push(`<b>Bulto variable ${fmt(BV*100,0)}%:</b> si los clientes no crecen cuesta ${fmt((cB+aB)*BV,0)} bultos/mes sin vender de más; el mínimo para cubrirlo es +${fmt(beBV*100,1)}%. Conviene atarlo a superar la compra base.`); }
   const li = (L, c, ic) => `<ul class="ps-list" style="gap:${L.length>6?5:10}px">${L.slice(0,8).map(t=>`<li style="font-size:${L.length>6?14:15}px;padding:${L.length>6?7:11}px 16px"><span class="ic" style="background:${c}">${ic}</span><div>${t}</div></li>`).join('')}</ul>`;
   S.push(psSlide('A reforzar y a cuidar', 'A reforzar: lo que está flojo · A cuidar: lo que está bien', `
     <div class="ps-row" style="grid-template-columns:1fr 1fr">
@@ -1789,6 +1806,7 @@ function buildPlan(){
   C.map((c,i)=>i).filter(i=>C[i][5] && (C[i][6]||0)===0).forEach(i=>{ const no = notes[String(C[i][0])]; if (!no) return; const a=num(no.edfCmq), b=num(no.edfCcu), u=num(no.edfUng), x=num(no.edfCcx); if (a==null && b==null && u==null && x==null) return;
     E.n++; E.cmq+=a||0; E.ccu+=b||0; E.ung+=u||0; E.ccx+=x||0; if ((a||0)<=(b||0) && (a!=null||b!=null)){ E.nC += (b||0)-(a||0)+1; E.pC++; } if ((x||0)>(u||0)){ E.nU += (x||0)-(u||0); E.pU++; } });
   if (!E.n) Object.assign(E, {n:20, cmq:60, ccu:39, ung:36, ccx:66, nC:8, pC:6, nU:31, pU:14}); // respaldo: relevamiento del 10/12/2026
+  const potMod = (D.pot||[]).reduce((s,p)=>s+(+p[4]||0),0);
   const potEdf = (D.pot||[]).reduce((s,p)=>s+(+p[5]||0),0), nPot = (D.pot||[]).length;
   const S = []; let n = 1; const today = new Date().toLocaleDateString('es-AR',{day:'2-digit',month:'long',year:'numeric'});
   const card = (title, sub, body, st='') => `<div class="ps-card" style="${st}"><div class="ps-ct">${title}</div>${sub?`<div class="ps-cs">${sub}</div>`:''}${body}</div>`;
@@ -1799,7 +1817,7 @@ function buildPlan(){
     <div class="ps-kpis" style="grid-template-columns:repeat(4,1fr)">
       ${has ? psKpi('Volumen Tigre', fmt(TT.b.tot,0)+'<small>HL</small>', `${fmtSg(yv(TT.a.tot,TT.b.tot))} vs 2025 (Sep–Nov)`) : ''}
       ${has ? psKpi('Above Core', fmt(TT.b.ac,0)+'<small>HL</small>', `${fmtSg(yv(TT.a.ac,TT.b.ac))} vs 2025 · mix ${pct(TT.b.mix,1)}`) : ''}
-      ${psKpi('Pedido', '5%<small>bulto variable</small>', `+ ${E.nC+potEdf} EDF cerveza y ${E.nU} EDF UNG`)}
+      ${psKpi('Pedido', '5%<small>bulto variable</small>', `+ EDF (${E.nC+potEdf} cerveza, ${E.nU} UNG), módulos, exhibidores, collarines y carteles luminosos`)}
       ${psKpi('Proyectado', '+'+fmt(tot.hl1-tot.hl0,0)+'<small>HL/mes</small>', `cerveza Tigre ${fmt(tot.hl0,0)} → ${fmt(tot.hl1,0)} HL/mes`)}
     </div></section>`);
 
@@ -1830,20 +1848,21 @@ function buildPlan(){
   }
 
   // 2 · qué necesitamos
-  const ped = (c, g, t, big, bl, sm, d) => `<div class="ps-card" style="background:#F4F6FA;border-color:#F4F6FA"><div style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:44px;border-radius:50%;background:${c};color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px">${g}</span><div class="ps-ct">${t}</div></div>
-    <div class="ps-big" style="color:#141C2E">${big}<small>${bl}</small></div><div class="ps-cs" style="margin-top:-2px">${sm}</div><div style="font-size:14.5px;color:#4A5468;line-height:1.4">${d}</div></div>`;
-  const stack = (lab, a, b, la, lb, c) => { const t = (a+b)||1; return `<div style="display:grid;grid-template-columns:90px 1fr;gap:12px;align-items:center;margin-top:6px"><b style="font-size:15px">${lab}</b>
+  const ped = (c, g, t, big, bl, sm, d) => `<div class="ps-card" style="background:#F4F6FA;border-color:#F4F6FA"><div style="display:flex;align-items:center;gap:10px"><span style="flex:none;width:38px;height:38px;border-radius:50%;background:${c};color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px">${g}</span><div class="ps-ct">${t}</div></div>
+    <div class="ps-big" style="color:#141C2E;font-size:36px">${big}<small>${bl}</small></div><div class="ps-cs" style="margin-top:-2px">${sm}</div><div style="font-size:13px;color:#4A5468;line-height:1.32">${d}</div></div>`;
+  const stack = (lab, a, b, la, lb, c) => { const t = (a+b)||1; return `<div style="display:grid;grid-template-columns:90px 1fr;gap:12px;align-items:center;margin-top:2px"><b style="font-size:15px">${lab}</b>
     <div class="ps-stack" style="height:38px"><span style="width:${a/t*100}%;background:${c};font-size:14px">${la} ${a}</span><span style="width:${b/t*100}%;background:${PC.red};font-size:14px">${lb} ${b}</span></div></div>`; };
   const comp = [['CCU: 10% de retorno por boleta + 5 sin cargo','en lata Schneider o Isenbeck'],['CCU ofrece 5 + 3 sin cargo','a clientes que hoy no toman nuestros programas'],['Escalas de la competencia','10+3 · 50+20 · 100+50']];
   S.push(planSlide('Qué necesitamos para lograrlo', 'Herramientas para sostener el crecimiento y llegar al 40% de Above Core', `
-    <div class="ps-row" style="grid-template-columns:repeat(3,1fr);flex:none">
-      ${ped(PC.gold, '%', 'Bulto variable 5%', fmt(tot.bu0*BV,0), ' bultos s/c por mes', `sobre ${fmt(tot.bu0,0)} bultos/mes de cerveza`, 'Sin cargo sobre la facturación de cerveza, en la misma línea: Core → Core, Above Core → Above Core.')}
-      ${ped(PC.blue, 'C', 'EDF de cerveza', String(E.nC+potEdf), ' EDF CMQ', `AS ${E.nC} · REF ${potEdf}`, `AS: ${E.nC} equipos en ${E.pC} PDV donde CCU iguala o supera a CMQ. REF: ${potEdf} equipos pedidos por los ${nPot} potenciales que trabajan con CCU.`)}
-      ${ped(PC.teal, 'U', 'EDF de UNG', String(E.nU), ' EDF UNG', `AS ${E.nU} · KT y REF a relevar`, `AS: ${E.nU} equipos en ${E.pU} PDV para igualar a CCX. Hoy tenemos ${E.ung} EDF UNG contra ${E.ccx} de CCX en ${E.n} PDV relevados.`)}
+    <div class="ps-row" style="grid-template-columns:repeat(4,1fr);gap:16px;flex:none">
+      ${ped(PC.gold, '%', 'Bulto variable 5%', fmt(tot.bu0*BV,0), ' bultos/mes', `bonificados · sobre ${fmt(tot.bu0,0)} bultos/mes de cerveza`, 'Bonificación sobre la facturación de cerveza, en la misma línea: Core → Core, Above Core → Above Core.')}
+      ${ped(PC.blue, 'C', 'EDF de cerveza', String(E.nC+potEdf), ' EDF CMQ', `AS ${E.nC} · REF ${potEdf}`, `AS: ${E.nC} equipos en ${E.pC} PDV donde CCU iguala o supera a CMQ. REF: ${potEdf} equipos pedidos por los ${nPot} potenciales que trabajan con CCU. Además hay que renovar EDF de modelos viejos.`)}
+      ${ped(PC.teal, 'U', 'EDF de UNG', String(E.nU), ' EDF UNG', `AS ${E.nU} · KT y REF a relevar`, `AS: ${E.nU} equipos en ${E.pU} PDV para igualar a CCX. Hoy tenemos ${E.ung} EDF UNG contra ${E.ccx} de CCX en ${E.n} PDV, varios de modelos viejos.`)}
+      ${ped(PC.navy, '★', 'Exhibición y POP', fmt(potMod,0), ' módulos', `REF ${fmt(potMod,0)} (potenciales) · AS y KT a definir`, '<b>Exhibidores, collarines y carteles luminosos</b> para ganar visibilidad en el PDV y empujar el Above Core.')}
     </div>
     <div class="ps-row" style="grid-template-columns:1fr 1fr">
       ${card('Por qué lo necesitamos', 'Acciones de la competencia relevadas en PDV de AS Tigre', `<ul class="ps-list" style="gap:8px">${comp.map(([b,t])=>`<li style="font-size:15px;padding:9px 14px;grid-template-columns:30px 1fr"><span class="ic" style="background:${PC.red};width:30px;height:30px;font-size:14px">!</span><div><b>${b}</b> · ${t}</div></li>`).join('')}</ul>`)}
-      ${card('Equipos de frío hoy · AS Tigre', `${E.n} PDV relevados · CMQ vs competencia`, E.n ? `${stack('Cerveza', E.cmq, E.ccu, 'CMQ', 'CCU', PC.blue)}${stack('UNG', E.ung, E.ccx, 'UNG', 'CCX', PC.teal)}<div style="font-size:14px;color:#4A5468;margin-top:auto">${E.cmq>=E.ccu?'En cerveza estamos arriba en equipos':'En cerveza CCU tiene más equipos'}; en UNG ${E.ccx>E.ung?'CCX tiene '+fmt(E.ccx/Math.max(1,E.ung),1).replace(',0','')+' veces nuestros equipos':'estamos arriba'}.</div>` : '<div class="ps-empty">Sin relevamiento cargado</div>')}
+      ${card('Equipos de frío hoy · AS Tigre', `${E.n} PDV relevados · CMQ vs competencia`, E.n ? `${stack('Cerveza', E.cmq, E.ccu, 'CMQ', 'CCU', PC.blue)}${stack('UNG', E.ung, E.ccx, 'UNG', 'CCX', PC.teal)}<div style="font-size:14px;color:#4A5468;margin-top:auto">${E.cmq>=E.ccu?'En cerveza estamos arriba en cantidad':'En cerveza CCU tiene más equipos'}; en UNG ${E.ccx>E.ung?'CCX tiene '+fmt(E.ccx/Math.max(1,E.ung),1).replace(',0','')+' veces nuestros equipos':'estamos arriba'}.</div><div style="display:flex;gap:10px;align-items:center;margin-top:6px;padding:6px 12px;border-radius:10px;background:#FBF1DE;color:#7A4E0B;font-size:13px"><b style="font-size:16px">⚠</b><span><b>Parque de EDF con modelos viejos:</b> además de sumar equipos, necesitamos recambio para competir en frío y exhibición.</span></div>` : '<div class="ps-empty">Sin relevamiento cargado</div>')}
     </div>`, n++));
 
   // 3 · proyectado
@@ -1853,16 +1872,16 @@ function buildPlan(){
     <div class="ps-kpis" style="grid-template-columns:repeat(4,1fr)">
       ${psKpi('Cerveza proyectada', fmt(tot.hl1,0)+'<small>HL/mes</small>', `${psPill('+'+fmt(tot.hl1-tot.hl0,0)+' HL','good')} hoy ${fmt(tot.hl0,0)} HL/mes`)}
       ${psKpi('Por trimestre', '+'+fmt((tot.hl1-tot.hl0)*3,0)+'<small>HL</small>', 'de cerveza adicional', PC.navy)}
-      ${psKpi('Bultos sin cargo', fmt(tot.fr,0)+'<small>por mes</small>', `${psPill((tot.net>=0?'+':'−')+fmt(Math.abs(tot.net),0)+' netos', tot.net>=0?'good':'bad')} vs +${fmt(tot.ex,0)} facturados`, PC.gold)}
+      ${psKpi('Bultos bonificados', fmt(tot.fr,0)+'<small>por mes</small>', `${psPill((tot.net>=0?'+':'−')+fmt(Math.abs(tot.net),0)+' netos', tot.net>=0?'good':'bad')} vs +${fmt(tot.ex,0)} facturados`, PC.gold)}
       ${psKpi('Mix Above Core', pct(tot.aH1/tot.hl1,1), `${psPP((tot.aH1/tot.hl1-tot.aH0/tot.hl0)*100)} hoy ${pct(tot.aH0/tot.hl0,1)}`, PC.teal)}
     </div>
     <div class="ps-row" style="grid-template-columns:1.85fr 1fr">
-      ${card('Por canal · por mes', 'Cerveza · HL y bultos', `<table class="ps-tab" style="font-size:16px;margin-top:6px"><thead><tr><th>Canal</th><th class="n">HL hoy</th><th>Proyectado HL</th><th class="n">Sin cargo</th><th class="n">Extra fact.</th><th class="c">Neto</th></tr></thead><tbody>
-        ${CH.map(x=>tr(x)).join('')}${tr(all, true)}</tbody></table><div class="ps-cs" style="margin-top:auto">Sin cargo, extra facturado y neto en bultos por mes. Neto = bultos extra facturados − bultos sin cargo. No incluye UNG ni precio.</div>`)}
+      ${card('Por canal · por mes', 'Cerveza · HL y bultos', `<table class="ps-tab" style="font-size:16px;margin-top:6px"><thead><tr><th>Canal</th><th class="n">HL hoy</th><th>Proyectado HL</th><th class="n">Bonificados</th><th class="n">Extra fact.</th><th class="c">Neto</th></tr></thead><tbody>
+        ${CH.map(x=>tr(x)).join('')}${tr(all, true)}</tbody></table><div class="ps-cs" style="margin-top:auto">Bonificados, extra facturado y neto en bultos por mes. Neto = bultos extra facturados − bultos bonificados. No incluye UNG ni precio.</div>`)}
       ${card('Escenarios Tigre', 'Total cerveza por mes con 5%', `${ESC.map(([nm,gc,ga],j)=>{ const p1=tot.cB*(1+gc), p2=tot.aB*(1+ga), fr=(p1+p2)*BV, net=(p1+p2-tot.bu0)-fr, hl=tot.cH*gc+tot.aH0*ga;
           return `<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-radius:12px;background:${j===1?'#E8EEF8':'#F4F6FA'};border:${j===1?'2px solid '+PC.blue:'2px solid transparent'}"><div><b style="font-size:16px">${nm}</b><div style="font-size:12.5px;color:#7A8497">Core +${gc*100}% · AC +${ga*100}%</div></div>
             <div style="text-align:right"><div style="font-family:var(--display);font-weight:700;font-size:24px">+${fmt(hl,0)} HL</div><div style="font-size:12.5px;font-weight:700;color:${net>=0?PC.green:PC.red}">${net>=0?'+':'−'}${fmt(Math.abs(net),0)} bultos netos</div></div></div>`; }).join('')}
-        <div style="font-size:13.5px;font-weight:700;color:${PC.red};margin-top:auto">Equilibrio: crecer +${fmt(BE*100,1)}% en bultos cubre lo que se regala.</div>`)}
+        <div style="font-size:13.5px;font-weight:700;color:${PC.red};margin-top:auto">Equilibrio: crecer +${fmt(BE*100,1)}% en bultos cubre la inversión en bultos bonificados.</div>`)}
     </div>`, n++));
   return S;
 }
